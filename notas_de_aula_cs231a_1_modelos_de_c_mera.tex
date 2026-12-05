@@ -1,0 +1,472 @@
+\documentclass[11pt, a4paper]{article}
+\usepackage[a4paper, margin=2.5cm]{geometry}
+\usepackage{fontspec}
+\usepackage[portuguese, english, bidi=basic, provide=*]{babel}
+\babelprovide[import, onchar=ids fonts]{portuguese}
+\babelfont{rm}{Noto Sans}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\setlist[itemize]{label=-}
+\usepackage[hidelinks]{hyperref}
+
+\definecolor{accent}{RGB}{25, 65, 115}
+\definecolor{subgray}{RGB}{90, 90, 90}
+
+\title{\textbf{\textcolor{accent}{Notas de Aula CS231A 1: Modelos de Câmera}}}
+\author{Kenji Hata e Silvio Savarese \\ \small\textcolor{subgray}{(Tradução para o Português)}}
+\date{}
+
+\begin{document}
+
+\maketitle
+
+\section{Introdução}
+
+A câmera é uma das ferramentas mais essenciais na visão computacional. Ela é o mecanismo pelo qual podemos registrar o mundo ao nosso redor e utilizar seu resultado --- fotografias --- para diversas aplicações. Portanto, uma pergunta que devemos fazer na introdução à visão computacional é: como modelamos uma câmera?
+
+\section{Câmeras Pinhole (Câmera Escura com Orifício)}
+
+\begin{center}
+\framebox{\parbox{0.85\textwidth}{\centering\small\textcolor{subgray}{[Figura 1: Diagrama do modelo de câmera pinhole ilustrando o objeto (árvore) emitindo raios de luz através de uma pequena abertura (aperture) em uma barreira (barrier), projetando a imagem invertida sobre o filme fotográfico (film).]}}}
+\end{center}
+\begin{center}
+\small\textbf{Figura 1:} Um modelo funcional simples de câmera: o modelo de câmera pinhole.
+\end{center}
+
+Vamos projetar um sistema de câmera simples --- um sistema que possa registrar uma imagem de um objeto ou cena no mundo 3D. Esse sistema de câmera pode ser projetado colocando-se uma barreira com uma pequena abertura entre o objeto 3D e um filme ou sensor fotográfico. Como mostra a Figura 1, cada ponto no objeto 3D emite múltiplos raios de luz para fora. Sem uma barreira posicionada, cada ponto no filme será influenciado por raios de luz emitidos de todos os pontos do objeto 3D. Devido à barreira, apenas um (ou alguns) desses raios de luz passa pela abertura e atinge o filme. Portanto, podemos estabelecer um mapeamento um-para-um entre os pontos no objeto 3D e o filme. O resultado é que o filme é exposto por uma ``imagem'' do objeto 3D por meio desse mapeamento. Esse modelo simples é conhecido como o \textbf{modelo de câmera pinhole}.
+
+\begin{center}
+\framebox{\parbox{0.85\textwidth}{\centering\small\textcolor{subgray}{[Figura 2: Construção formal do modelo pinhole mostrando o ponto 3D $P$, o centro óptico $O$ com o sistema de coordenadas $(i, j, k)$, a distância focal $f$, o plano da imagem $\Pi'$, o ponto principal $C'$ e o ponto projetado $P'$.]}}}
+\end{center}
+\begin{center}
+\small\textbf{Figura 2:} Uma construção formal do modelo de câmera pinhole.
+\end{center}
+
+Uma construção mais formal da câmera pinhole é mostrada na Figura 2. Nessa construção, o filme é comumente chamado de \textbf{plano da imagem} ou \textbf{plano retinal}. A abertura é referida como o \textbf{pinhole} $O$ ou \textbf{centro da câmera}. A distância entre o plano da imagem e o pinhole $O$ é a \textbf{distância focal} $f$. Às vezes, o plano retinal é posicionado entre $O$ e o objeto 3D a uma distância $f$ de $O$. Nesse caso, ele é chamado de \textbf{imagem virtual} ou \textbf{plano retinal virtual}. Observe que a projeção do objeto no plano da imagem e a imagem do objeto no plano da imagem virtual são idênticas a menos de uma transformação de escala (similaridade).
+
+Agora, como utilizamos as câmeras pinhole? Seja $P = \begin{bmatrix} x & y & z \end{bmatrix}^T$ um ponto em algum objeto 3D visível para a câmera pinhole. $P$ será mapeado ou projetado sobre o plano da imagem $\Pi'$, resultando no ponto\footnote{Ao longo destas notas de aula, o sobrescrito linha (por exemplo, $P'$) indica que este ponto é um ponto projetado ou complementar à versão sem sobrescrito. Por exemplo, $P'$ é a versão projetada de $P$.} $P' = \begin{bmatrix} x' & y' \end{bmatrix}^T$. De forma semelhante, o próprio pinhole pode ser projetado sobre o plano da imagem, gerando um novo ponto $C'$.
+
+Aqui, podemos definir um sistema de coordenadas $\begin{bmatrix} i & j & k \end{bmatrix}$ centrado no pinhole $O$, de modo que o eixo $k$ seja perpendicular ao plano da imagem e aponte em sua direção. Esse sistema de coordenadas é frequentemente conhecido como o \textbf{sistema de referência da câmera} ou \textbf{sistema de coordenadas da câmera}. A linha definida por $C'$ e $O$ é chamada de \textbf{eixo óptico} do sistema da câmera.
+
+Lembre-se de que o ponto $P'$ é derivado da projeção do ponto 3D $P$ no plano da imagem $\Pi'$. Portanto, se derivarmos a relação entre o ponto 3D $P$ e o ponto no plano da imagem $P'$, poderemos entender como o mundo 3D se imprime na imagem capturada por uma câmera pinhole. Observe que o triângulo $P'C'O$ é semelhante ao triângulo formado por $P$, $O$ e $(0, 0, z)$. Portanto, utilizando a lei dos triângulos semelhantes, descobrimos que:
+
+\begin{equation}
+P' = \begin{bmatrix} x' \\ y' \end{bmatrix} = \begin{bmatrix} f\frac{x}{z} \\ f\frac{y}{z} \end{bmatrix}
+\end{equation}
+
+Observe que uma grande suposição que fazemos nesse modelo pinhole é que a abertura é um único ponto. Na maioria dos cenários do mundo real, contudo, não podemos assumir que a abertura possa ser infinitamente pequena. Assim, qual é o efeito de variar o tamanho da abertura?
+
+\begin{center}
+\framebox{\parbox{0.85\textwidth}{\centering\small\textcolor{subgray}{[Figura 3: Quatro fotografias comparativas do texto ``LUZ OPTICA FOTOGRAFIA'' capturadas com aberturas de $2\text{ mm}$, $1\text{ mm}$, $0,6\text{ mm}$ e $0,35\text{ mm}$, evidenciando o aumento da nitidez e a redução da luminosidade conforme o diâmetro diminui.]}}}
+\end{center}
+\begin{center}
+\small\textbf{Figura 3:} Os efeitos do tamanho da abertura na imagem. À medida que o tamanho da abertura diminui, a imagem fica mais nítida, porém mais escura.
+\end{center}
+
+À medida que o tamanho da abertura aumenta, o número de raios de luz que atravessa a barreira aumenta consequentemente. Com mais raios de luz passando, cada ponto no filme pode ser afetado por raios de luz provenientes de múltiplos pontos no espaço 3D, borrando a imagem. Embora possamos ser inclinados a tentar tornar a abertura a menor possível, lembre-se de que uma abertura menor faz com que menos raios de luz passem, resultando em imagens mais nítidas, porém mais escuras. Portanto, chegamos ao problema fundamental apresentado pela formulação pinhole: podemos desenvolver câmeras que capturem imagens nítidas e claras?
+
+\section{Câmeras e Lentes}
+
+Nas câmeras modernas, o conflito acima entre nitidez e luminosidade é mitigado pelo uso de \textbf{lentes}, dispositivos que podem focar ou dispersar a luz. Se substituirmos o pinhole por uma lente que esteja devidamente posicionada e dimensionada, ela satisfaz a seguinte propriedade: todos os raios de luz emitidos por um determinado ponto $P$ são refratados pela lente de modo que convergem para um único ponto $P'$ no plano da imagem. Portanto, o problema de a maioria dos raios de luz ser bloqueada devido a uma pequena abertura é eliminado (Figura 4). No entanto, observe que essa propriedade não é válida para todos os pontos 3D, mas apenas para algum ponto específico $P$. Considere outro ponto que esteja mais próximo ou mais distante do plano da imagem do que $P$. A projeção correspondente na imagem ficará borrada ou fora de foco. Assim, as lentes possuem uma distância específica para a qual os objetos estão ``em foco''. Essa propriedade também está relacionada a um conceito de fotografia e computação gráfica conhecido como \textbf{profundidade de campo}, que é o intervalo efetivo no qual as câmeras conseguem capturar fotos nítidas.
+
+\begin{center}
+\framebox{\parbox{0.85\textwidth}{\centering\small\textcolor{subgray}{[Figura 4: Esquema de um modelo de lente simples mostrando os raios de luz vermelhos do topo da árvore convergindo perfeitamente no filme, enquanto os raios azuis de um ponto em outra profundidade não convergem exatamente no plano do filme.]}}}
+\end{center}
+\begin{center}
+\small\textbf{Figura 4:} Configuração de um modelo de lente simples. Observe como os raios do ponto superior da árvore convergem bem no filme. Contudo, um ponto a uma distância diferente da lente resulta em raios que não convergem perfeitamente no filme.
+\end{center}
+
+\begin{center}
+\framebox{\parbox{0.85\textwidth}{\centering\small\textcolor{subgray}{[Figura 5: Diagrama ilustrando raios paralelos ao eixo óptico partindo do objeto a uma distância $-z$ da lente, passando pelo ponto focal a uma distância $f$, e atingindo o filme em $P'$ a uma distância $z' = f + z_0$.]}}}
+\end{center}
+\begin{center}
+\small\textbf{Figura 5:} As lentes focam os raios de luz paralelos ao eixo óptico no ponto focal. Além disso, essa configuração ilustra o modelo de refração paraxial, que nos ajuda a encontrar a relação entre os pontos no plano da imagem e o mundo 3D em câmeras com lentes.
+\end{center}
+
+As lentes de câmera possuem outra propriedade interessante: elas focam todos os raios de luz que viajam paralelamente ao eixo óptico em um único ponto conhecido como \textbf{ponto focal} (Figura 5). A distância entre o ponto focal e o centro da lente é comumente referida como a \textbf{distância focal} $f$. Além disso, os raios de luz que passam pelo centro da lente não sofrem desvio. Podemos, assim, chegar a uma construção semelhante ao modelo pinhole que relaciona um ponto $P$ no espaço 3D com seu ponto correspondente $P'$ no plano da imagem:
+
+\begin{equation}
+P' = \begin{bmatrix} x' \\ y' \end{bmatrix} = \begin{bmatrix} z'\frac{x}{z} \\ z'\frac{y}{z} \end{bmatrix}
+\end{equation}
+
+A derivação desse modelo está fora do escopo desta disciplina. Entretanto, observe que no modelo pinhole $z' = f$, enquanto neste modelo baseado em lentes $z' = f + z_0$. Adicionalmente, uma vez que essa derivação tira proveito da suposição paraxial ou de ``lente delgada''\footnote{Para o ângulo $\theta$ que os raios de luz incidentes formam com o eixo óptico da lente, a suposição paraxial substitui $\theta$ em qualquer lugar onde $\sin(\theta)$ é utilizado. Essa aproximação de $\theta$ para $\sin(\theta)$ é válida quando $\theta$ se aproxima de $0$.}, ele é chamado de \textbf{modelo de refração paraxial}.
+
+\begin{center}
+\framebox{\parbox{0.85\textwidth}{\centering\small\textcolor{subgray}{[Figura 6: Três grades ilustrativas comparando uma imagem sem distorção (normal), a distorção tipo almofada (pincushion, com cantos esticados para fora) e a distorção tipo barril (barrel, com linhas abauladas para fora).]}}}
+\end{center}
+\begin{center}
+\small\textbf{Figura 6:} Demonstração de como as distorções em almofada (pincushion) e em barril (barrel) afetam as imagens.
+\end{center}
+
+Como o modelo de refração paraxial faz aproximações utilizando a suposição de lente delgada, diversas aberrações podem ocorrer. A mais comum delas é chamada de \textbf{distorção radial}, que faz com que a ampliação da imagem diminua ou aumente em função da distância ao eixo óptico. Classificamos a distorção radial como \textbf{distorção em almofada} (\textit{pincushion}) quando a ampliação aumenta, e \textbf{distorção em barril} (\textit{barrel}) quando a ampliação diminui\footnote{A distorção em barril ocorre tipicamente quando se utilizam lentes olho de peixe (\textit{fish-eye}).}. A distorção radial é causada pelo fato de diferentes porções da lente possuírem distâncias focais distintas.
+
+\section{Indo para o Espaço da Imagem Digital}
+
+Nesta seção, discutiremos os detalhes dos parâmetros que devemos considerar ao modelar a projeção do espaço 3D para as imagens digitais que conhecemos. Todos os resultados derivados utilizarão o modelo pinhole, mas também são válidos para o modelo de refração paraxial.
+
+Como discutido anteriormente, um ponto $P$ no espaço 3D pode ser mapeado (ou projetado) em um ponto 2D $P'$ no plano da imagem $\Pi'$. Esse mapeamento $\mathbb{R}^3 \rightarrow \mathbb{R}^2$ é referido como uma \textbf{transformação projetiva}. Essa projeção de pontos 3D no plano da imagem não corresponde diretamente ao que vemos nas imagens digitais reais por vários motivos. Primeiro, os pontos nas imagens digitais estão, em geral, em um sistema de referência diferente daqueles no plano da imagem. Segundo, as imagens digitais são divididas em pixels discretos, enquanto os pontos no plano da imagem são contínuos. Finalmente, os sensores físicos podem introduzir não linearidades, como distorção, ao mapeamento. Para levar em conta essas diferenças, introduziremos uma série de transformações adicionais que nos permitem mapear qualquer ponto do mundo 3D para coordenadas de pixel.
+
+\subsection{O Modelo da Matriz da Câmera e Coordenadas Homogêneas}
+
+\subsubsection{Introdução ao Modelo da Matriz da Câmera}
+
+O modelo da matriz da câmera descreve um conjunto de parâmetros importantes que afetam como um ponto do mundo $P$ é mapeado para coordenadas de imagem $P'$. Como o nome sugere, esses parâmetros serão representados em forma matricial. Primeiramente, vamos introduzir alguns desses parâmetros.
+
+Os primeiros parâmetros, $c_x$ e $c_y$, descrevem como as coordenadas do plano da imagem e da imagem digital podem diferir por uma translação. As coordenadas do plano da imagem têm sua origem $C'$ no centro da imagem, onde o eixo $k$ intercepta o plano da imagem. Por outro lado, as coordenadas da imagem digital normalmente têm sua origem no canto inferior esquerdo da imagem. Assim, os pontos 2D no plano da imagem e os pontos 2D na imagem digital estão deslocados por um vetor de translação $\begin{bmatrix} c_x & c_y \end{bmatrix}^T$. Para acomodar essa mudança de sistemas de coordenadas, o mapeamento agora se torna:
+
+\begin{equation}
+P' = \begin{bmatrix} x' \\ y' \end{bmatrix} = \begin{bmatrix} f\frac{x}{z} + c_x \\ f\frac{y}{z} + c_y \end{bmatrix}
+\end{equation}
+
+O segundo efeito que devemos considerar é que os pontos nas imagens digitais são expressos em pixels, enquanto os pontos no plano da imagem são representados em medidas físicas (por exemplo, centímetros). Para acomodar essa mudança de unidades, devemos introduzir dois novos parâmetros, $k$ e $l$. Esses parâmetros, cujas unidades seriam algo como $\frac{\text{pixels}}{\text{cm}}$, correspondem à mudança de unidades nos dois eixos do plano da imagem. Observe que $k$ e $l$ podem ser diferentes porque a razão de aspecto de um pixel não é garantidamente igual a um. Se $k = l$, costumamos dizer que a câmera possui \textbf{pixels quadrados}. Ajustamos nosso mapeamento anterior para ser:
+
+\begin{equation}
+P' = \begin{bmatrix} x' \\ y' \end{bmatrix} = \begin{bmatrix} fk\frac{x}{z} + c_x \\ fl\frac{y}{z} + c_y \end{bmatrix} = \begin{bmatrix} \alpha\frac{x}{z} + c_x \\ \beta\frac{y}{z} + c_y \end{bmatrix}
+\end{equation}
+
+Existe uma maneira melhor de representar essa projeção de $P \rightarrow P'$? Se essa projeção fosse uma transformação linear, ela poderia ser representada como o produto de uma matriz pelo vetor de entrada (neste caso, $P$). Contudo, a partir da Equação 4, vemos que essa projeção $P \rightarrow P'$ não é linear, pois a operação divide por um dos parâmetros de entrada (a saber, $z$). Ainda assim, representar essa projeção como um produto matriz-vetor seria muito útil para derivações futuras. Portanto, podemos representar nossa transformação como um produto matriz-vetor apesar de sua não linearidade? As \textbf{coordenadas homogêneas} são a solução.
+
+\subsubsection{Coordenadas Homogêneas}
+
+Uma maneira de resolver esse problema é alterar os sistemas de coordenadas. Por exemplo, introduzimos uma nova coordenada, de modo que qualquer ponto $P' = (x', y')$ torna-se $(x', y', 1)$. De forma semelhante, qualquer ponto $P = (x, y, z)$ torna-se $(x, y, z, 1)$. Esse espaço aumentado é referido como o \textbf{sistema de coordenadas homogêneas}. Como demonstrado anteriormente, para converter um vetor euclidiano $(v_1, \dots, v_n)$ para coordenadas homogêneas, simplesmente anexamos um $1$ em uma nova dimensão para obter $(v_1, \dots, v_n, 1)$. Observe que a igualdade entre um vetor e suas coordenadas homogêneas ocorre apenas quando a coordenada final é igual a um. Portanto, ao converter de volta de coordenadas homogêneas arbitrárias $(v_1, \dots, v_n, w)$, obtemos as coordenadas euclidianas $\left(\frac{v_1}{w}, \dots, \frac{v_n}{w}\right)$. Usando coordenadas homogêneas, podemos formular:
+
+\begin{equation}
+P'_h = \begin{bmatrix} \alpha x + c_x z \\ \beta y + c_y z \\ z \end{bmatrix} = \begin{bmatrix} \alpha & 0 & c_x & 0 \\ 0 & \beta & c_y & 0 \\ 0 & 0 & 1 & 0 \end{bmatrix} \begin{bmatrix} x \\ y \\ z \\ 1 \end{bmatrix} = \begin{bmatrix} \alpha & 0 & c_x & 0 \\ 0 & \beta & c_y & 0 \\ 0 & 0 & 1 & 0 \end{bmatrix} P_h
+\end{equation}
+
+A partir deste ponto, assuma que trabalharemos em coordenadas homogêneas, a menos que seja indicado o contrário. Omitiremos o índice $h$, de modo que qualquer ponto $P$ ou $P'$ pode ser assumido como estando em coordenadas homogêneas. Como visto na Equação 5, podemos representar a relação entre um ponto no espaço 3D e suas coordenadas na imagem por meio de uma relação matriz-vetor:
+
+\begin{equation}
+P' = \begin{bmatrix} x' \\ y' \\ z \end{bmatrix} = \begin{bmatrix} \alpha & 0 & c_x & 0 \\ 0 & \beta & c_y & 0 \\ 0 & 0 & 1 & 0 \end{bmatrix} \begin{bmatrix} x \\ y \\ z \\ 1 \end{bmatrix} = \begin{bmatrix} \alpha & 0 & c_x & 0 \\ 0 & \beta & c_y & 0 \\ 0 & 0 & 1 & 0 \end{bmatrix} P = MP
+\end{equation}
+
+Podemos decompor um pouco mais essa transformação em:
+
+\begin{equation}
+P' = MP = \begin{bmatrix} \alpha & 0 & c_x \\ 0 & \beta & c_y \\ 0 & 0 & 1 \end{bmatrix} \begin{bmatrix} I & 0 \end{bmatrix} P = K \begin{bmatrix} I & 0 \end{bmatrix} P
+\end{equation}
+
+A matriz $K$ é frequentemente referida como a \textbf{matriz da câmera}.
+
+\subsubsection{O Modelo Completo da Matriz da Câmera}
+
+A matriz da câmera $K$ contém alguns dos parâmetros críticos que descrevem as características de uma câmera e seu modelo, incluindo os parâmetros $c_x$, $c_y$, $k$ e $l$, conforme discutido acima. Dois parâmetros estão atualmente ausentes nesta formulação: inclinação (\textit{skewness}) e distorção. Costumamos dizer que uma imagem é inclinada (\textit{skewed}) quando o sistema de coordenadas da câmera é inclinado, o que significa que o ângulo entre os dois eixos é ligeiramente maior ou menor que $90$ graus. A maioria das câmeras possui inclinação zero (\textit{zero-skew}), mas algum grau de inclinação pode ocorrer devido a erros de fabricação do sensor. Derivar a nova matriz da câmera considerando a inclinação está fora do escopo desta disciplina e a apresentamos abaixo:
+
+\begin{equation}
+K = \begin{bmatrix} \alpha & -\alpha \cot\theta & c_x \\ 0 & \frac{\beta}{\sin\theta} & c_y \\ 0 & 0 & 1 \end{bmatrix}
+\end{equation}
+
+A maioria dos métodos que introduzimos nesta disciplina ignora os efeitos de distorção; portanto, nossa matriz da câmera $K$ possui $5$ graus de liberdade: $2$ para distância focal, $2$ para deslocamento (\textit{offset}) e $1$ para inclinação (\textit{skewness}). Esses parâmetros são coletivamente conhecidos como os \textbf{parâmetros intrínsecos}, pois são únicos e inerentes a uma determinada câmera e relacionam-se às propriedades essenciais da câmera, como sua fabricação.
+
+\subsection{Parâmetros Extrínsecos}
+
+Até agora, descrevemos um mapeamento entre um ponto $P$ no sistema de referência 3D da câmera e um ponto $P'$ no plano da imagem 2D utilizando os parâmetros intrínsecos de uma câmera descritos em forma matricial. Mas e se as informações sobre o mundo 3D estiverem disponíveis em um sistema de coordenadas diferente? Então, precisamos incluir uma transformação adicional que relacione os pontos do sistema de referência do mundo ao sistema de referência da câmera. Essa transformação é capturada por uma matriz de rotação $R$ e um vetor de translação $T$. Portanto, dado um ponto em um sistema de referência do mundo $P_w$, podemos calcular suas coordenadas na câmera da seguinte forma:
+
+\begin{equation}
+P = \begin{bmatrix} R & T \\ 0 & 1 \end{bmatrix} P_w
+\end{equation}
+
+Substituindo isso na Equação (7) e simplificando, obtém-se:
+
+\begin{equation}
+P' = K \begin{bmatrix} R & T \end{bmatrix} P_w = M P_w
+\end{equation}
+
+Esses parâmetros $R$ e $T$ são conhecidos como os \textbf{parâmetros extrínsecos} porque são externos à câmera e não dependem dela.
+
+Isso completa o mapeamento de um ponto 3D $P$ em um sistema de referência arbitrário do mundo para o plano da imagem. Para reiterar, vemos que a matriz de projeção completa $M$ consiste nos dois tipos de parâmetros introduzidos acima: parâmetros intrínsecos e extrínsecos. Todos os parâmetros contidos na matriz da câmera $K$ são os parâmetros intrínsecos, que mudam conforme o tipo de câmera muda. Os parâmetros extrínsecos incluem a rotação e a translação, que não dependem da construção da câmera. No geral, descobrimos que a matriz de projeção $M$ de dimensão $3 \times 4$ possui $11$ graus de liberdade: $5$ da matriz intrínseca da câmera, $3$ da rotação extrínseca e $3$ da translação extrínseca.
+
+\section{Calibração de Câmera}
+
+Para conhecer com precisão a transformação do mundo 3D real para imagens digitais, é necessário conhecimento prévio de muitos dos parâmetros intrínsecos da câmera. Dada uma câmera arbitrária, podemos ou não ter acesso a esses parâmetros. Temos, contudo, acesso às imagens que a câmera captura. Portanto, podemos encontrar uma maneira de deduzi-los a partir das imagens? Esse problema de estimar os parâmetros extrínsecos e intrínsecos da câmera é conhecido como \textbf{calibração de câmera}.
+
+\begin{center}
+\framebox{\parbox{0.85\textwidth}{\centering\small\textcolor{subgray}{[Figura 7: Ilustração de um equipamento de calibração (calibration rig) com padrão quadriculado (xadrez) definindo o referencial do mundo $(W)$ com origem $O_w$ e eixos $(i_w, j_w, k_w)$, mapeando o ponto 3D $P_i$ para o ponto 2D $p_i$ na imagem.]}}}
+\end{center}
+\begin{center}
+\small\textbf{Figura 7:} Configuração de um exemplo de equipamento de calibração.
+\end{center}
+
+Especificamente, fazemos isso resolvendo para a matriz intrínseca da câmera $K$ e os parâmetros extrínsecos $R, T$ da Equação 10. Podemos descrever esse problema no contexto de um equipamento de calibração (\textit{calibration rig}), como o mostrado na Figura 7. O equipamento geralmente consiste em um padrão simples (ou seja, um tabuleiro de xadrez) com dimensões conhecidas. Além disso, o equipamento define nosso referencial do mundo com origem $O_w$ e eixos $i_w, j_w, k_w$. A partir do padrão conhecido do equipamento, temos pontos conhecidos no referencial do mundo $P_1, \dots, P_n$. Encontrar esses pontos na imagem capturada pela câmera nos dá os pontos correspondentes na imagem $p_1, \dots, p_n$.
+
+Montamos um sistema linear de equações a partir de $n$ correspondências de modo que, para cada correspondência $P_i, p_i$ e matriz da câmera $M$ cujas linhas são $m_1, m_2, m_3$:
+
+\begin{equation}
+p_i = \begin{bmatrix} u_i \\ v_i \end{bmatrix} = M P_i = \begin{bmatrix} \frac{m_1 P_i}{m_3 P_i} \\ \frac{m_2 P_i}{m_3 P_i} \end{bmatrix}
+\end{equation}
+
+Como vemos na equação acima, cada correspondência nos fornece duas equações e, consequentemente, duas restrições para resolver os parâmetros desconhecidos contidos em $m$. De antes, sabemos que a matriz da câmera possui $11$ parâmetros desconhecidos. Isso significa que precisamos de pelo menos $6$ correspondências para resolver esse sistema. No entanto, no mundo real, frequentemente usamos mais, pois nossas medições costumam ser ruidosas. Para ver isso explicitamente, podemos derivar um par de equações que relacionam $u_i$ e $v_i$ com $P_i$:
+
+\[
+u_i (m_3 P_i) - m_1 P_i = 0
+\]
+\[
+v_i (m_3 P_i) - m_2 P_i = 0
+\]
+
+Dados $n$ desses pontos correspondentes, o sistema linear completo de equações torna-se:
+
+\[
+\begin{aligned}
+u_1 (m_3 P_1) - m_1 P_1 &= 0 \\
+v_1 (m_3 P_1) - m_2 P_1 &= 0 \\
+&\vdots \\
+u_n (m_3 P_n) - m_1 P_n &= 0 \\
+v_n (m_3 P_n) - m_2 P_n &= 0
+\end{aligned}
+\]
+
+Isso pode ser formatado como um produto matriz-vetor mostrado abaixo:
+
+\begin{equation}
+\begin{bmatrix}
+P_1^T & 0^T & -u_1 P_1^T \\
+0^T & P_1^T & -v_1 P_1^T \\
+\vdots & \vdots & \vdots \\
+P_n^T & 0^T & -u_n P_n^T \\
+0^T & P_n^T & -v_n P_n^T
+\end{bmatrix}
+\begin{bmatrix}
+m_1^T \\
+m_2^T \\
+m_3^T
+\end{bmatrix}
+= Pm = 0
+\end{equation}
+
+Quando $2n > 11$, nosso sistema linear homogêneo é sobredeterminado. Para tal sistema, $m = 0$ é sempre uma solução trivial. Além disso, mesmo que houvesse algum outro $m$ que fosse uma solução não nula, então $\forall k \in \mathbb{R}$, $km$ também seria uma solução. Portanto, para restringir nossa solução, realizamos a seguinte minimização:
+
+\begin{equation}
+\begin{aligned}
+\min_{m} \quad & \|Pm\|^2 \\
+\text{sujeito a} \quad & \|m\|^2 = 1
+\end{aligned}
+\end{equation}
+
+Para resolver esse problema de minimização, simplesmente utilizamos a \textbf{decomposição em valores singulares (SVD)}. Se fizermos $P = UDV^T$, então a solução para a minimização acima é definir $m$ igual à última coluna de $V$. A derivação dessa solução está fora do escopo desta disciplina e você pode consultar a Seção 5.3 de Hartley \& Zisserman, nas páginas 592--593, para obter mais detalhes.
+
+Após reformatar o vetor $m$ na matriz $M$, queremos agora resolver explicitamente para os parâmetros extrínsecos e intrínsecos. Sabemos que nossa matriz $M$ resolvida por SVD é conhecida a menos de um fator de escala, o que significa que os valores verdadeiros da matriz da câmera são algum múltiplo escalar de $M$:
+
+\begin{equation}
+\rho M = \begin{bmatrix}
+\alpha r_1^T - \alpha \cot\theta \, r_2^T + c_x r_3^T & \alpha t_x - \alpha \cot\theta \, t_y + c_x t_z \\
+\frac{\beta}{\sin\theta} r_2^T + c_y r_3^T & \frac{\beta}{\sin\theta} t_y + c_y t_z \\
+r_3^T & t_z
+\end{bmatrix}
+\end{equation}
+
+Aqui, $r_1^T$, $r_2^T$ e $r_3^T$ são as três linhas de $R$. Dividindo pelo parâmetro de escala, obtém-se:
+
+\begin{equation}
+M = \frac{1}{\rho} \begin{bmatrix}
+\alpha r_1^T - \alpha \cot\theta \, r_2^T + c_x r_3^T & \alpha t_x - \alpha \cot\theta \, t_y + c_x t_z \\
+\frac{\beta}{\sin\theta} r_2^T + c_y r_3^T & \frac{\beta}{\sin\theta} t_y + c_y t_z \\
+r_3^T & t_z
+\end{bmatrix}
+= \begin{bmatrix} A & b \end{bmatrix}
+= \begin{bmatrix} a_1^T & b_1 \\ a_2^T & b_2 \\ a_3^T & b_3 \end{bmatrix}
+\end{equation}
+
+Resolvendo para os parâmetros intrínsecos, temos:
+
+\[
+\begin{aligned}
+\rho &= \pm \frac{1}{\|a_3\|} \\
+c_x &= \rho^2 (a_1 \cdot a_3) \\
+c_y &= \rho^2 (a_2 \cdot a_3) \\
+\theta &= \cos^{-1}\left( -\frac{(a_1 \times a_3) \cdot (a_2 \times a_3)}{\|a_1 \times a_3\| \cdot \|a_2 \times a_3\|} \right) \\
+\alpha &= \rho^2 \|a_1 \times a_3\| \sin\theta \\
+\beta &= \rho^2 \|a_2 \times a_3\| \sin\theta
+\end{aligned}
+\]
+
+Os parâmetros extrínsecos são:
+
+\begin{equation}
+\begin{aligned}
+r_1 &= \frac{a_2 \times a_3}{\|a_2 \times a_3\|} \\
+r_2 &= r_3 \times r_1 \\
+r_3 &= \rho a_3 \\
+T &= \rho K^{-1} b
+\end{aligned}
+\end{equation}
+
+Deixamos as derivações como um exercício de aula, ou você pode consultar a Seção 1.3.1 do livro-texto de Forsyth \& Ponce.
+
+Com o procedimento de calibração concluído, alertamos contra \textbf{casos degenerados}. Nem todos os conjuntos de $n$ correspondências funcionarão. Por exemplo, se os pontos $P_i$ estiverem no mesmo plano, o sistema não poderá ser resolvido. Essas configurações insolúveis de pontos são conhecidas como \textbf{configurações degeneradas}. De modo mais geral, configurações degeneradas possuem pontos que residem na curva de interseção de duas superfícies quádricas. Embora isso esteja fora do escopo desta disciplina, você pode encontrar mais informações na Seção 1.3 do livro-texto de Forsyth \& Ponce.
+
+\section{Tratando Distorções na Calibração de Câmera}
+
+Até o momento, trabalhamos com lentes ideais que são livres de qualquer distorção. No entanto, como visto anteriormente, lentes reais podem desviar-se da projeção retilínea, o que exige métodos mais avançados. Esta seção fornece apenas uma breve introdução ao tratamento de distorções.
+
+Frequentemente, as distorções são radialmente simétricas devido à simetria física da lente. Modelamos a distorção radial com uma transformação isotrópica:
+
+\begin{equation}
+Q P_i = \begin{bmatrix} \lambda & 0 & 0 \\ 0 & \lambda & 0 \\ 0 & 0 & 1 \end{bmatrix} M P_i = \begin{bmatrix} u_i \\ v_i \end{bmatrix} = p_i
+\end{equation}
+
+Se tentarmos reescrever isso em um sistema de equações como antes, obtemos:
+
+\[
+\begin{aligned}
+u_i q_3 P_i &= q_1 P_i \\
+v_i q_3 P_i &= q_2 P_i
+\end{aligned}
+\]
+
+Esse sistema, contudo, não é mais linear e exige o uso de técnicas de otimização não linear, que são abordadas na Seção 22.2 de Forsyth \& Ponce. Podemos simplificar a otimização não linear do problema de calibração se fizermos certas suposições. Na distorção radial, observamos que a razão entre as duas coordenadas $u_i$ e $v_i$ não é afetada. Podemos calcular essa razão como:
+
+\begin{equation}
+\frac{u_i}{v_i} = \frac{\frac{m_1 P_i}{m_3 P_i}}{\frac{m_2 P_i}{m_3 P_i}} = \frac{m_1 P_i}{m_2 P_i}
+\end{equation}
+
+Assumindo que $n$ correspondências estejam disponíveis, podemos montar o sistema de equações lineares:
+
+\[
+\begin{aligned}
+v_1 (m_1 P_1) - u_1 (m_2 P_1) &= 0 \\
+&\vdots \\
+v_n (m_1 P_n) - u_n (m_2 P_n) &= 0
+\end{aligned}
+\]
+
+Semelhante ao caso anterior, isso gera um produto matriz-vetor que podemos resolver via SVD:
+
+\begin{equation}
+Ln = \begin{bmatrix}
+v_1 P_1^T & -u_1 P_1^T \\
+\vdots & \vdots \\
+v_n P_n^T & -u_n P_n^T
+\end{bmatrix}
+\begin{bmatrix}
+m_1^T \\
+m_2^T
+\end{bmatrix}
+= 0
+\end{equation}
+
+Uma vez estimados $m_1$ e $m_2$, $m_3$ pode ser expresso como uma função não linear de $m_1$, $m_2$ e $\lambda$. Isso requer a resolução de um problema de otimização não linear cuja complexidade é muito mais simples que a do problema original.
+
+\appendix
+
+\section{Apêndice A: Transformações Rígidas}
+
+As transformações rígidas básicas são rotação, translação e escala. Este apêndice as abordará para o caso 3D, pois são tipos comuns nesta disciplina.
+
+Rotacionar um ponto no espaço 3D pode ser representado pela rotação em torno de cada um dos três eixos coordenados, respectivamente. Ao rotacionar em torno dos eixos coordenados, a convenção comum é girar no sentido anti-horário. Uma maneira intuitiva de pensar sobre rotações é o quanto giramos em torno de cada grau de liberdade, o que é frequentemente referido como \textbf{ângulos de Euler}. No entanto, essa metodologia pode resultar no que é conhecido como singularidades, ou \textit{gimbal lock} (travamento de cardan), em que certas configurações resultam na perda de um grau de liberdade para a rotação.
+
+Uma maneira de evitar isso é utilizar \textbf{matrizes de rotação}, que são uma forma mais geral de representar rotações. Matrizes de rotação são matrizes quadradas, ortogonais e com determinante igual a um. Dada uma matriz de rotação $R$ e um vetor $v$, podemos calcular o vetor resultante $v'$ como:
+
+\[
+v' = Rv
+\]
+
+Como as matrizes de rotação são uma representação matricial muito geral, podemos representar uma rotação $\alpha, \beta, \gamma$ em torno de cada um dos respectivos eixos da seguinte forma:
+
+\[
+R_x(\alpha) = \begin{bmatrix} 1 & 0 & 0 \\ 0 & \cos\alpha & -\sin\alpha \\ 0 & \sin\alpha & \cos\alpha \end{bmatrix}
+\]
+\[
+R_y(\beta) = \begin{bmatrix} \cos\beta & 0 & \sin\beta \\ 0 & 1 & 0 \\ -\sin\beta & 0 & \cos\beta \end{bmatrix}
+\]
+\[
+R_z(\gamma) = \begin{bmatrix} \cos\gamma & -\sin\gamma & 0 \\ \sin\gamma & \cos\gamma & 0 \\ 0 & 0 & 1 \end{bmatrix}
+\]
+
+Devido à convenção de multiplicação de matrizes, a rotação obtida girando primeiro em torno do eixo $z$, depois do eixo $y$ e, em seguida, do eixo $x$ é dada pelo produto matricial $R_x R_y R_z$.
+
+\textbf{Translações}, ou deslocamentos, são usadas para descrever o movimento em uma determinada direção. No espaço 3D, definimos um vetor de translação $t$ com $3$ valores: os deslocamentos em cada um dos $3$ eixos, frequentemente denotados como $t_x, t_y, t_z$. Assim, dado algum ponto $P$ que é transladado para algum outro ponto $P'$ por $t$, podemos escrevê-lo como:
+
+\[
+P' = P + t = \begin{bmatrix} P_x \\ P_y \\ P_z \end{bmatrix} + \begin{bmatrix} t_x \\ t_y \\ t_z \end{bmatrix}
+\]
+
+Em forma matricial, as translações podem ser escritas usando coordenadas homogêneas. Se construirmos uma matriz de translação como:
+
+\[
+T = \begin{bmatrix} 1 & 0 & 0 & t_x \\ 0 & 1 & 0 & t_y \\ 0 & 0 & 1 & t_z \\ 0 & 0 & 0 & 1 \end{bmatrix}
+\]
+
+então o ponto transladado torna-se $P' = TP$.
+
+Se quisermos combinar a translação com nossa multiplicação da matriz de rotação, podemos novamente usar coordenadas homogêneas a nosso favor. Se quisermos rotacionar um vetor $v$ por $R$ e depois transladá-lo por $t$, podemos escrever o vetor resultante $v'$ como:
+
+\[
+\begin{bmatrix} v' \\ 1 \end{bmatrix} = \begin{bmatrix} R & t \\ 0 & 1 \end{bmatrix} \begin{bmatrix} v \\ 1 \end{bmatrix}
+\]
+
+Finalmente, se quisermos escalar o vetor em certas direções por alguma quantidade $S_x, S_y, S_z$, podemos construir uma matriz de escala:
+
+\[
+S = \begin{bmatrix} S_x & 0 & 0 \\ 0 & S_y & 0 \\ 0 & 0 & S_z \end{bmatrix}
+\]
+
+Portanto, se quisermos escalar um vetor, depois rotacioná-lo e, em seguida, transladá-lo, nossa matriz de transformação final seria:
+
+\[
+T = \begin{bmatrix} RS & t \\ 0 & 1 \end{bmatrix}
+\]
+
+Observe que todos esses tipos de transformações seriam exemplos de \textbf{transformações afins}. Lembre-se de que as \textbf{transformações projetivas} ocorrem quando a linha final de $T$ não é $\begin{bmatrix} 0 & 0 & 0 & 1 \end{bmatrix}$.
+
+\section{Apêndice B: Diferentes Modelos de Câmera}
+
+Descreveremos agora um modelo simples conhecido como o \textbf{modelo de perspectiva fraca} (\textit{weak perspective model}). No modelo de perspectiva fraca, os pontos são primeiramente projetados no plano de referência utilizando projeção ortogonal e, em seguida, projetados no plano da imagem utilizando uma transformação projetiva.
+
+\begin{center}
+\framebox{\parbox{0.85\textwidth}{\centering\small\textcolor{subgray}{[Figura 8: Diagrama do modelo de perspectiva fraca mostrando os pontos $P, Q, R$ projetados ortogonalmente sobre o plano de referência $\Pi$ (a uma distância $z_0$ do centro óptico $O$), gerando os pontos $P_-, Q_-, R_-$.]}}}
+\end{center}
+\begin{center}
+\small\textbf{Figura 8:} O modelo de perspectiva fraca: projeção ortogonal sobre o plano de referência.
+\end{center}
+
+Como mostra a Figura 8, dado um plano de referência $\Pi$ a uma distância $z_0$ do centro da câmera, os pontos $P, Q, R$ são primeiramente projetados no plano $\Pi$ usando uma projeção ortogonal, gerando os pontos $P_-, Q_-, R_-$. Essa é uma aproximação razoável quando os desvios de profundidade em relação ao plano são pequenos em comparação com a distância da câmera.
+
+\begin{center}
+\framebox{\parbox{0.85\textwidth}{\centering\small\textcolor{subgray}{[Figura 9: Diagrama mostrando os pontos $P_-, Q_-, R_-$ no plano de referência $\Pi$ sendo projetados através do centro óptico $O$ sobre o plano da imagem (a uma distância $f'$), produzindo os pontos $p', q', r'$.]}}}
+\end{center}
+\begin{center}
+\small\textbf{Figura 9:} O modelo de perspectiva fraca: projeção sobre o plano da imagem.
+\end{center}
+
+A Figura 9 ilustra como os pontos $P_-, Q_-, R_-$ são então projetados no plano da imagem usando uma transformação projetiva regular para produzir os pontos $p', q', r'$. Observe, entretanto, que, como aproximamos a profundidade de cada ponto para $z_0$, a projeção foi reduzida a uma ampliação simples e constante. A ampliação é igual à distância focal $f'$ dividida por $z_0$, levando a:
+
+\[
+x' = \frac{f'}{z_0}x \qquad \text{e} \qquad y' = \frac{f'}{z_0}y
+\]
+
+Esse modelo também simplifica a matriz de projeção:
+
+\[
+M = \begin{bmatrix} A & b \\ 0 & 1 \end{bmatrix}
+\]
+
+Como vemos, a última linha de $M$ é $\begin{bmatrix} 0 & 0 & 0 & 1 \end{bmatrix}$ no modelo de perspectiva fraca, em comparação com $\begin{bmatrix} v & 1 \end{bmatrix}$ no modelo de câmera normal. Não provamos esse resultado e o deixamos para você como um exercício. A simplificação é claramente demonstrada ao mapear os pontos 3D para o plano da imagem:
+
+\begin{equation}
+P' = MP = \begin{bmatrix} m_1 \\ m_2 \\ m_3 \end{bmatrix} P = \begin{bmatrix} m_1 P \\ m_2 P \\ 1 \end{bmatrix}
+\end{equation}
+
+Assim, vemos que o ponto no plano da imagem torna-se, em última instância, uma ampliação do ponto 3D original, independentemente da profundidade. A não linearidade da transformação projetiva desaparece, tornando a transformação de perspectiva fraca um mero ampliador.
+
+\begin{center}
+\framebox{\parbox{0.85\textwidth}{\centering\small\textcolor{subgray}{[Figura 10: Esquema do modelo de projeção ortográfica ilustrando raios de projeção paralelos partindo dos pontos $P$ e $Q$ e incidindo perpendicularmente no plano retinal $\Pi'$ nos pontos $P'$ e $Q'$.]}}}
+\end{center}
+\begin{center}
+\small\textbf{Figura 10:} O modelo de projeção ortográfica.
+\end{center}
+
+Uma simplificação adicional leva ao \textbf{modelo de projeção ortográfica} (ou afim). Nesse caso, o centro óptico está localizado no infinito. Os raios de projeção agora são perpendiculares ao plano retinal. Como resultado, esse modelo ignora completamente a profundidade. Portanto:
+
+\[
+x' = x \qquad \text{e} \qquad y' = y
+\]
+
+Modelos de projeção ortográfica são frequentemente utilizados em arquitetura e desenho industrial.
+
+No geral, os modelos de perspectiva fraca resultam em uma matemática muito mais simples, ao custo de serem um tanto imprecisos. No entanto, eles frequentemente produzem resultados muito precisos quando o objeto é pequeno e está distante da câmera.
+
+\end{document}
